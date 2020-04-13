@@ -20,19 +20,19 @@ import (
 	"github.com/getamis/sirius/log"
 	"github.com/libp2p/go-libp2p-core/network"
 	"github.com/spf13/cobra"
-	"github.com/spf13/viper"
 )
-
-var configFile string
 
 var dkgCmd = &cobra.Command{
 	Use:   "dkg",
 	Short: "dkg",
 	Long:  `dkg`,
 	RunE: func(cmd *cobra.Command, args []string) error {
-		initService(cmd)
+		err := initService(cmd)
+		if err != nil {
+			log.Crit("Failed to init", "err", err)
+		}
 
-		config, err := config.ReadYamlFile(configFile)
+		config, err := config.ReadConfigFile(configFile)
 		if err != nil {
 			log.Crit("Failed to read config file", "configFile", configFile, "err", err)
 		}
@@ -71,15 +71,5 @@ var dkgCmd = &cobra.Command{
 }
 
 func init() {
-	dkgCmd.Flags().String("config", "", "")
-}
-
-func initService(cmd *cobra.Command) error {
-	if err := viper.BindPFlags(cmd.Flags()); err != nil {
-		return err
-	}
-
-	configFile = viper.GetString("config")
-
-	return nil
+	dkgCmd.Flags().String("config", "", "dkg config file path")
 }
