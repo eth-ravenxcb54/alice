@@ -102,7 +102,7 @@ func (p *round2Handler) HandleMessage(logger log.Logger, message types.Message) 
 	// Verify phipai
 	curve := p.pubKey.GetCurve()
 	G := pt.NewBase(curve)
-	err = round2.Psipai.Verify(parameter, peer.ssidWithBk, peer.round1Data.gammaOtherCiphertext, n, ownPed.Getn(), ownPed.Gets(), ownPed.Gett(), Gamma, G)
+	err = round2.Psipai.Verify(parameter, peer.ssidWithBk, peer.round1Data.gammaCiphertext, n, ownPed.Getn(), ownPed.Gets(), ownPed.Gett(), Gamma, G)
 	if err != nil {
 		logger.Debug("Failed to verify", "err", err)
 		return err

@@ -31,7 +31,7 @@ import (
 
 func TestDKG(t *testing.T) {
 	RegisterFailHandler(Fail)
-	RunSpecs(t, "Refresh Suite")
+	RunSpecs(t, "Sign Suite")
 }
 
 var (

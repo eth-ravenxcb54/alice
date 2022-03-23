@@ -47,18 +47,15 @@ type round1Data struct {
 	r          *big.Int
 	D          []byte
 	F          *big.Int
-	// allGammaPoint *pt.ECPoint
-	// psiProof      *paillierzkproof.PaillierAffAndGroupRangeMessage
-	// psihatProoof  *paillierzkproof.PaillierAffAndGroupRangeMessage
 
-	countSigma           *big.Int
-	betahat              *big.Int
-	shat                 *big.Int
-	rhat                 *big.Int
-	Dhat                 []byte
-	Fhat                 *big.Int
-	gammaOtherCiphertext *big.Int
-	kOtherCiphertext     *big.Int
+	countSigma      *big.Int
+	betahat         *big.Int
+	shat            *big.Int
+	rhat            *big.Int
+	Dhat            []byte
+	Fhat            *big.Int
+	gammaCiphertext *big.Int
+	kCiphertext     *big.Int
 }
 
 type round1Handler struct {
@@ -82,7 +79,6 @@ type round1Handler struct {
 	gammaCiphertext *big.Int
 	sumMTAAlpha     *big.Int
 
-	Gamma    *pt.EcPointMessage
 	sumGamma *pt.ECPoint
 
 	bks     map[string]*birkhoffinterpolation.BkParameter
@@ -223,25 +219,25 @@ func (p *round1Handler) HandleMessage(logger log.Logger, message types.Message) 
 	if err != nil {
 		return err
 	}
-	negBeta, countDelta, r, s, D, F, phiProof, err := mtaWithProofAff_g(p.own.ssidWithBk, peer, p.paillierKey, round1.KCiphertext, p.gamma, Gamma)
+	negBeta, countDelta, r, s, D, F, phiProof, err := MtaWithProofAff_g(p.own.ssidWithBk, peer.para, p.paillierKey, round1.KCiphertext, p.gamma, Gamma)
 	if err != nil {
 		return err
 	}
 	// psihat share proof: M(prove,Πaff-g,(sid,i),(Iε,Jε,Dˆj,i,Kj,Fˆj,i,Xi);(xi,βˆi,j,sˆi,j,rˆi,j)).
-	negBetahat, countSigma, rhat, shat, Dhat, Fhat, psihatProof, err := mtaWithProofAff_g(p.own.ssidWithBk, peer, p.paillierKey, round1.KCiphertext, p.bkMulShare, p.bkpartialPubKey)
+	negBetahat, countSigma, rhat, shat, Dhat, Fhat, psihatProof, err := MtaWithProofAff_g(p.own.ssidWithBk, peer.para, p.paillierKey, round1.KCiphertext, p.bkMulShare, p.bkpartialPubKey)
 	if err != nil {
 		return err
 	}
 
 	peer.round1Data = &round1Data{
-		countDelta:           countDelta,
-		beta:                 negBeta,
-		r:                    r,
-		s:                    s,
-		D:                    D,
-		F:                    F,
-		gammaOtherCiphertext: new(big.Int).SetBytes(round1.GammaCiphertext),
-		kOtherCiphertext:     new(big.Int).SetBytes(round1.KCiphertext),
+		countDelta:      countDelta,
+		beta:            negBeta,
+		r:               r,
+		s:               s,
+		D:               D,
+		F:               F,
+		gammaCiphertext: new(big.Int).SetBytes(round1.GammaCiphertext),
+		kCiphertext:     new(big.Int).SetBytes(round1.KCiphertext),
 
 		countSigma: countSigma,
 		betahat:    negBetahat,
@@ -312,12 +308,11 @@ func getMessage(messsage types.Message) *Message {
 	return messsage.(*Message)
 }
 
-func mtaWithProofAff_g(ownssid []byte, peer *peer, paillierKey *paillier.Paillier, msgCipher []byte, x *big.Int, ecPoint *pt.ECPoint) (*big.Int, *big.Int, *big.Int, *big.Int, []byte, *big.Int, *paillierzkproof.PaillierAffAndGroupRangeMessage, error) {
-	beta, s, r, D, F, err := performMTA(peer, paillierKey, msgCipher, x)
+func MtaWithProofAff_g(ownssid []byte, peerPed *paillier.PederssenOpenParameter, paillierKey *paillier.Paillier, msgCipher []byte, x *big.Int, ecPoint *pt.ECPoint) (*big.Int, *big.Int, *big.Int, *big.Int, []byte, *big.Int, *paillierzkproof.PaillierAffAndGroupRangeMessage, error) {
+	beta, s, r, D, F, err := PerformMTA(peerPed, paillierKey, msgCipher, x)
 	if err != nil {
 		return nil, nil, nil, nil, nil, nil, nil, err
 	}
-	peerPed := peer.para
 	peerPaillierKey := peerPed.ToPaillierPubKeyWithSpecialG()
 	proof, err := paillierzkproof.NewPaillierAffAndGroupRangeMessage(parameter, ownssid, x, beta, s, r, peerPed.Getn(), paillierKey.GetN(), new(big.Int).SetBytes(msgCipher), D, F, peerPed.Getn(), peerPed.Gets(), peerPed.Gett(), ecPoint)
 	if err != nil {
@@ -327,14 +322,13 @@ func mtaWithProofAff_g(ownssid []byte, peer *peer, paillierKey *paillier.Paillie
 	return adjustBeat, count, r, s, D.Bytes(), F, proof, nil
 }
 
-func performMTA(peer *peer, paillierKey *paillier.Paillier, msgCipher []byte, x *big.Int) (*big.Int, *big.Int, *big.Int, *big.Int, *big.Int, error) {
+func PerformMTA(ped *paillier.PederssenOpenParameter, paillierKey *paillier.Paillier, msgCipher []byte, x *big.Int) (*big.Int, *big.Int, *big.Int, *big.Int, *big.Int, error) {
 	beta, err := utils.RandomAbsoluteRangeInt(new(big.Int).Lsh(big2, parameter.Lpai))
 	if err != nil {
 		return nil, nil, nil, nil, nil, err
 	}
 
 	// Use other people pubKey: Dj,i = (γi ⊙ Kj) ⊕ encj(−βi,j , si,j) and Fj,i = enci(βi,j , ri,j).
-	ped := peer.para
 	peoplePaillierKey := ped.ToPaillierPubKeyWithSpecialG()
 	D := new(big.Int).Exp(new(big.Int).SetBytes(msgCipher), x, peoplePaillierKey.GetNSquare())
 	tempEnc, s, err := peoplePaillierKey.EncryptWithOutputSalt(beta)
